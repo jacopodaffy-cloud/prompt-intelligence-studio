@@ -1,0 +1,58 @@
+name: Build Android APK
+
+# Builds an installable debug APK in the cloud — no Android toolchain needed locally.
+# Trigger it manually from the Actions tab, or it runs automatically on every push to main.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web (Next.js static export -> out/)
+        run: npm run build
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required SDK packages
+        run: yes | sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Add Android platform (Capacitor)
+        run: npx --no-install cap add android
+
+      - name: Sync web assets into the Android project
+        run: npx --no-install cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PromptIntelligenceStudio-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
